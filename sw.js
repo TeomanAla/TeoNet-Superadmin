@@ -1,5 +1,5 @@
 // Service Worker: App-Dateien zwischenspeichern, Daten immer live von Supabase holen.
-const CACHE = 'teonet-sa-v1';
+const CACHE = 'teonet-sa-v2';
 const DATEIEN = ['./', 'index.html', 'styles.css', 'config.js', 'app.js', 'teonet.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'changelog.html'];
 

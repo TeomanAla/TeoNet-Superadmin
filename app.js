@@ -2,7 +2,7 @@
 'use strict';
 
 // Versionsnummer 0.X.Y – neue Funktion: X + 1 (Y auf 0); Fehlerkorrektur oder Anpassung: Y + 1
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 
 const CFG = window.TEONET_CONFIG;
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
@@ -267,33 +267,111 @@ async function seiteRollen() {
 }
 
 // ------------------------------------------------------------------ Apps
+const ID_MUSTER = /^[a-z][a-z0-9_-]{1,29}$/;
+const rolleZeile = (r = { id: '', name: '' }) => `<div class="rolle-zeile">
+  <input data-rid value="${esc(r.id)}" placeholder="kennung, z. B. leser" pattern="[a-z][a-z0-9_-]{1,29}" aria-label="Kennung der Rolle" ${r.id ? 'readonly' : ''}>
+  <input data-rname value="${esc(r.name)}" placeholder="Anzeigename, z. B. Leser:in" aria-label="Name der Rolle">
+  <button type="button" class="zweit klein-btn" data-rweg aria-label="Rolle entfernen">✕</button></div>`;
+
+function appFormular(g, neu) {
+  const sa = g.id === 'superadmin';
+  return `<div class="karte"><form data-g="${esc(g.id || '')}" ${neu ? 'data-neu="1"' : ''}>
+    <h3 style="margin-top:0">${neu ? 'Neue App' : `${esc(g.name)} <span class="klein">(${esc(g.id)})</span>`}</h3>
+    ${neu ? `<label>Kennung *</label><input name="id" required pattern="[a-z][a-z0-9_-]{1,29}" placeholder="z. B. kochbuch">
+      <p class="klein" style="margin-top:.2rem">Kleinbuchstaben, Ziffern, - und _. Muss genau der Kennung entsprechen, die die App selbst verwendet. Später nicht mehr änderbar.</p>` : ''}
+    <div class="raster">
+      <div><label>Name *</label><input name="name" value="${esc(g.name || '')}" required></div>
+      <div><label>Adresse (URL)</label><input name="url" type="url" value="${esc(g.url || '')}" placeholder="https://…"></div>
+      <div><label>E-Mail-Absender</label><input name="absender_email" type="email" value="${esc(g.absender_email || '')}" placeholder="z. B. app@teonet.at"></div>
+      <div><label>Absender-Name</label><input name="absender_name" value="${esc(g.absender_name || '')}" placeholder="${esc(g.name || 'Name der App')}"></div>
+      <div><label>Reihenfolge</label><input name="sortierung" type="number" value="${g.sortierung ?? 50}"></div>
+    </div>
+    <p class="klein">Der Absender muss in Brevo bestätigt sein (bzw. zur dort bestätigten Domain gehören). Leer = Standard-Absender aus den Supabase-Secrets.
+      ${sa ? 'Der Absender der Superadmin-App gilt für die E-Mails an Superadmins.' : 'Die Adresse wird auch für die Links in den E-Mails verwendet.'}</p>
+    ${sa ? '<p class="klein">Für die Superadmin-App gibt es keine Registrierung und keine Standardrolle.</p>' : `
+    <label>Rollen</label>
+    <div data-rollen>${(g.rollen || []).map((r) => rolleZeile(r)).join('')}</div>
+    <p><button type="button" class="zweit klein-btn" data-rplus>+ Rolle</button></p>
+    <div class="raster">
+      <div><label>Standardrolle(n) für neue Konten</label><div data-std>${(g.rollen || []).map((r) => `<label class="check"><input type="checkbox" name="std" value="${esc(r.id)}" ${(g.standardrollen || []).includes(r.id) ? 'checked' : ''}>${esc(r.name)}</label>`).join('')}</div></div>
+      <div><label>Bekommt Zugangsanfragen</label><select name="admin_rolle">${(g.rollen || []).map((r) => `<option value="${esc(r.id)}" ${(g.admin_rolle || 'admin') === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
+    </div>
+    <label class="check" style="margin-top:.5rem"><input type="checkbox" name="offen" ${g.registrierung_offen !== false ? 'checked' : ''}>Neuregistrierung möglich</label>`}
+    <p><button type="submit">${neu ? 'App anlegen' : 'Speichern'}</button>
+      ${!neu && !sa ? '<button type="button" class="zweit" data-loe>App löschen</button>' : ''}</p></form></div>`;
+}
+
 async function seiteApps() {
   await laden();
   main().innerHTML = `<h1>Apps</h1>
-    <p class="klein">Jede App ist eine „Gruppe“ in TeoNet. Die Adresse erscheint bei allen unter „Meine Gruppen“ als Link.
-      Die Standardrolle bekommen neue Konten bei der Registrierung und neue Zugänge unter „Zugriffe“.</p>
-    ${S.gruppen.map((g) => `<div class="karte"><form data-g="${esc(g.id)}">
-      <h3 style="margin-top:0">${esc(g.name)} <span class="klein">(${esc(g.id)})</span></h3>
-      <div class="raster">
-        <div><label>Name</label><input name="name" value="${esc(g.name)}" required></div>
-        <div><label>Adresse (URL)</label><input name="url" type="url" value="${esc(g.url || '')}" placeholder="https://…"></div>
-      </div>
-      ${g.id === 'superadmin' ? '<p class="klein">Für die Superadmin-App gibt es keine Registrierung und keine Standardrolle.</p>' : `
-      <label>Standardrolle(n)</label>
-      <div>${(g.rollen || []).map((r) => `<label class="check"><input type="checkbox" name="std" value="${esc(r.id)}" ${g.standardrollen.includes(r.id) ? 'checked' : ''}>${esc(r.name)}</label>`).join('')}</div>
-      <label class="check" style="margin-top:.5rem"><input type="checkbox" name="offen" ${g.registrierung_offen ? 'checked' : ''}>Neuregistrierung möglich</label>`}
-      <p><button type="submit">Speichern</button></p></form></div>`).join('')}`;
-  $$('form[data-g]').forEach((f) => f.onsubmit = async (e) => {
-    e.preventDefault();
-    const gid = f.dataset.g;
+    <p class="klein">Jede App ist eine „Gruppe“ in TeoNet. Hier legst du Apps an und stellst Name, Adresse, E-Mail-Absender, Rollen und Registrierung ein.
+      Eine neue App braucht zusätzlich ihr eigenes Programm (z. B. auf GitHub Pages) und ihre Datenbank-Tabellen – hier entsteht nur der TeoNet-Teil (Konten, Zugänge, Rollen).</p>
+    <details class="karte"><summary><b>+ Neue App anlegen</b></summary>${appFormular({ rollen: [{ id: 'admin', name: 'Admin' }], standardrollen: [], admin_rolle: 'admin' }, true)}</details>
+    ${S.gruppen.map((g) => appFormular(g, false)).join('')}`;
+  $$('form[data-g]').forEach((f) => {
+    const neu = !!f.dataset.neu;
     const feld = (n) => f.elements.namedItem(n);
-    const daten = { name: feld('name').value.trim(), url: feld('url').value.trim() || null };
-    if (gid !== 'superadmin') {
-      daten.standardrollen = $$('input[name=std]', f).filter((x) => x.checked).map((x) => x.value);
-      daten.registrierung_offen = feld('offen').checked;
-    }
-    try { await q(sb.from('gruppen').update(daten).eq('id', gid)); toast('Gespeichert'); }
-    catch (err) { fehler(err); }
+    const rollenLesen = () => $$('.rolle-zeile', f).map((z) => ({ id: $('[data-rid]', z).value.trim().toLowerCase(), name: $('[data-rname]', z).value.trim() }));
+    // Standardrollen / Anfragen-Rolle an die Rollenliste anpassen
+    const auffrischen = () => {
+      const std = $('[data-std]', f), ad = feld('admin_rolle');
+      if (!std) return;
+      const gew = $$('input[name=std]', f).filter((x) => x.checked).map((x) => x.value), adw = ad.value;
+      const rollen = rollenLesen().filter((r) => r.id);
+      std.innerHTML = rollen.map((r) => `<label class="check"><input type="checkbox" name="std" value="${esc(r.id)}" ${gew.includes(r.id) ? 'checked' : ''}>${esc(r.name || r.id)}</label>`).join('');
+      ad.innerHTML = rollen.map((r) => `<option value="${esc(r.id)}" ${adw === r.id ? 'selected' : ''}>${esc(r.name || r.id)}</option>`).join('');
+    };
+    const verdrahten = () => {
+      $$('[data-rweg]', f).forEach((b) => b.onclick = () => { b.closest('.rolle-zeile').remove(); auffrischen(); });
+      $$('[data-rid], [data-rname]', f).forEach((i) => i.onchange = auffrischen);
+    };
+    verdrahten();
+    const plus = $('[data-rplus]', f);
+    if (plus) plus.onclick = () => { $('[data-rollen]', f).insertAdjacentHTML('beforeend', rolleZeile()); verdrahten(); $$('[data-rid]', f).at(-1).focus(); };
+    const loe = $('[data-loe]', f);
+    if (loe) loe.onclick = async () => {
+      const g = gruppeVon(f.dataset.g);
+      const n = S.mitglied.filter((m) => m.gruppe_id === g.id).length;
+      if (!confirm(`„${g.name}“ aus TeoNet löschen?\n${n} Zugänge zu dieser App werden entfernt. Die TeoNet-Konten bleiben, ebenso die Daten in der App selbst.`)) return;
+      if (prompt(`Zur Sicherheit bitte die Kennung „${g.id}“ eintippen:`) !== g.id) return toast('Nicht gelöscht.');
+      try { await q(sb.from('gruppen').delete().eq('id', g.id)); toast('App gelöscht'); seiteApps(); } catch (err) { fehler(err); }
+    };
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const gid = neu ? feld('id').value.trim().toLowerCase() : f.dataset.g;
+      if (neu && !ID_MUSTER.test(gid)) return toast('Die Kennung darf nur Kleinbuchstaben, Ziffern, - und _ enthalten (2–30 Zeichen, Anfang mit Buchstabe).');
+      if (neu && gruppeVon(gid)) return toast('Diese Kennung gibt es schon.');
+      const daten = { name: feld('name').value.trim(), url: feld('url').value.trim() || null,
+        absender_email: feld('absender_email').value.trim() || null, absender_name: feld('absender_name').value.trim() || null,
+        sortierung: Number(feld('sortierung').value) || 0 };
+      if (gid !== 'superadmin') {
+        const rollen = rollenLesen().filter((r) => r.id || r.name);
+        if (!rollen.length) return toast('Bitte mindestens eine Rolle anlegen.');
+        for (const r of rollen) {
+          if (!ID_MUSTER.test(r.id)) return toast(`Rollen-Kennung „${r.id}“ ist ungültig (Kleinbuchstaben, Ziffern, - und _).`);
+          if (!r.name) r.name = r.id;
+        }
+        if (new Set(rollen.map((r) => r.id)).size !== rollen.length) return toast('Jede Rollen-Kennung darf nur einmal vorkommen.');
+        const ids = rollen.map((r) => r.id);
+        if (!neu) {
+          const weg = (gruppeVon(gid).rollen || []).map((r) => r.id).filter((r) => !ids.includes(r));
+          const betroffen = S.mitglied.filter((m) => m.gruppe_id === gid && m.rollen.some((r) => weg.includes(r))).length;
+          if (weg.length && betroffen && !confirm(`Die Rolle(n) ${weg.join(', ')} haben ${betroffen} Person(en). Sie verlieren diese Rolle. Fortfahren?`)) return;
+          if (weg.length && betroffen) {
+            for (const m of S.mitglied.filter((x) => x.gruppe_id === gid && x.rollen.some((r) => weg.includes(r)))) {
+              await q(sb.from('mitgliedschaften').update({ rollen: m.rollen.filter((r) => !weg.includes(r)) }).eq('konto_id', m.konto_id).eq('gruppe_id', gid));
+            }
+          }
+        }
+        Object.assign(daten, { rollen, standardrollen: $$('input[name=std]', f).filter((x) => x.checked).map((x) => x.value).filter((r) => ids.includes(r)),
+          admin_rolle: ids.includes(feld('admin_rolle').value) ? feld('admin_rolle').value : ids[0], registrierung_offen: feld('offen').checked });
+      }
+      try {
+        if (neu) { await q(sb.from('gruppen').insert({ id: gid, ...daten })); toast('App angelegt'); }
+        else { await q(sb.from('gruppen').update(daten).eq('id', gid)); toast('Gespeichert'); }
+        seiteApps();
+      } catch (err) { fehler(err); }
+    };
   });
 }
 

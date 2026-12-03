@@ -17,6 +17,8 @@
 
 window.TeoNet = (() => {
   let C = null;
+  // TeoNet-Tabellen liegen immer im Schema „public“ (die App selbst kann ein eigenes Schema haben)
+  const tn = () => (C.sb.schema ? C.sb.schema('public') : C.sb);
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const $ = (sel, el = document) => el.querySelector(sel);
   const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
@@ -42,8 +44,8 @@ window.TeoNet = (() => {
     const uid = (await C.sb.auth.getUser()).data.user?.id;
     if (!uid) return { konto: null, mitglied: null };
     const [k, m] = await Promise.all([
-      C.sb.from('konten').select('*').eq('id', uid).maybeSingle(),
-      C.sb.from('mitgliedschaften').select('*').eq('konto_id', uid).eq('gruppe_id', C.gruppe).maybeSingle(),
+      tn().from('konten').select('*').eq('id', uid).maybeSingle(),
+      tn().from('mitgliedschaften').select('*').eq('konto_id', uid).eq('gruppe_id', C.gruppe).maybeSingle(),
     ]);
     if (k.error) throw new Error(/konten/.test(k.error.message) ? 'TeoNet ist in der Datenbank noch nicht eingerichtet (teonet.sql ausführen).' : k.error.message);
     return { konto: k.data, mitglied: m.data };
@@ -136,7 +138,7 @@ window.TeoNet = (() => {
       const f = $('#tnFehler'); f.textContent = '';
       try {
         const pflichtdaten = C.pflichtLesen ? C.pflichtLesen() : {};
-        const { error } = await C.sb.rpc('zugang_beantragen', { p_gruppe: C.gruppe, p_pflichtdaten: pflichtdaten });
+        const { error } = await tn().rpc('zugang_beantragen', { p_gruppe: C.gruppe, p_pflichtdaten: pflichtdaten });
         if (error) throw error;
         await C.nachAnmeldung();
       } catch (err) { f.textContent = err.message || String(err); }
@@ -181,14 +183,14 @@ window.TeoNet = (() => {
     if (a === '000000') throw new Error('Bitte ein anderes Passwort als 000000 wählen.');
     const { error } = await C.sb.auth.updateUser({ password: a });
     if (error) throw new Error(/different|same/i.test(error.message) ? 'Das neue Passwort muss sich vom alten unterscheiden.' : error.message);
-    await C.sb.rpc('passwort_geaendert');
+    await tn().rpc('passwort_geaendert');
   }
 
   // ---------------------------------------------------------------- Reiter „Konto“
   async function kontoSeite() {
     const { konto } = await status();
     const uid = konto?.id;
-    const { data: mits } = await C.sb.from('mitgliedschaften').select('gruppe_id, rollen, status, gruppen(name, url, rollen, sortierung)').eq('konto_id', uid);
+    const { data: mits } = await tn().from('mitgliedschaften').select('gruppe_id, rollen, status, gruppen(name, url, rollen, sortierung)').eq('konto_id', uid);
     const liste = (mits || []).sort((a, b) => (a.gruppen?.sortierung ?? 0) - (b.gruppen?.sortierung ?? 0));
     const rollenText = (m) => {
       if (m.status === 'beantragt') return '<span class="chip vielleicht">Anfrage wird bearbeitet</span>';
@@ -235,12 +237,12 @@ window.TeoNet = (() => {
   async function nachrichten(zeigeModal) {
     const uid = (await C.sb.auth.getUser()).data.user?.id;
     if (!uid) return;
-    const { data } = await C.sb.from('teonet_nachrichten').select('id, text, erstellt, gruppe_id')
+    const { data } = await tn().from('teonet_nachrichten').select('id, text, erstellt, gruppe_id')
       .eq('empfaenger', uid).eq('gelesen', false).or(`gruppe_id.is.null,gruppe_id.eq.${C.gruppe}`).order('erstellt');
     if (!data?.length) return;
     await zeigeModal('TeoNet-Nachrichten', `<ul class="liste">${data.map((n) => `<li>${esc(n.text)}
       <div class="klein">${new Date(n.erstellt).toLocaleString('de-AT', { dateStyle: 'short', timeStyle: 'short' })}</div></li>`).join('')}</ul>`);
-    await C.sb.from('teonet_nachrichten').update({ gelesen: true }).in('id', data.map((n) => n.id));
+    await tn().from('teonet_nachrichten').update({ gelesen: true }).in('id', data.map((n) => n.id));
   }
 
   return { init, status, anmeldeSeite, zugangSeite, warteSeite, passwortSeite, kontoSeite, nachrichten, abmelden, funktion };
