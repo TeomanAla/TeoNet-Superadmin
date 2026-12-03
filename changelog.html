@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Änderungen – TeoNet Superadmin</title>
+  <link rel="icon" href="icons/favicon.ico" sizes="any">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <style>
     main { margin: 0 auto !important; max-width: 760px; line-height: 1.55; }
@@ -23,6 +25,12 @@
 </div>
 
 <!-- Neue Versionen hier oben einfügen -->
+
+<h2>Version 0.2.1 <span class="datum">4. Dezember 2026</span></h2>
+<ul>
+  <li><b>Neues TeoNet-Logo:</b> als App-Icon, Favicon und in der Kopfzeile sowie auf der Anmeldeseite.</li>
+  <li><b>TeoNet-Marke rechts unten:</b> kommt aus der gemeinsamen <code>teonet.js</code> und erscheint so in jeder TeoNet-App.</li>
+</ul>
 
 <h2>Version 0.2.0 <span class="datum">3. Dezember 2026</span></h2>
 <ul>
@@ -44,5 +52,7 @@
   <li>Reiter <b>TeoNet-Konto</b>, Popups bei neuen Registrierungen und Zugangsanfragen, E-Mails an alle Superadmins.</li>
 </ul>
 </main>
+<script src="teonet.js"></script>
+<script>TeoNet.marke();</script>
 </body>
 </html>

@@ -2,7 +2,7 @@
 'use strict';
 
 // Versionsnummer 0.X.Y – neue Funktion: X + 1 (Y auf 0); Fehlerkorrektur oder Anpassung: Y + 1
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 
 const CFG = window.TEONET_CONFIG;
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
@@ -376,7 +376,7 @@ async function seiteApps() {
 }
 
 // ------------------------------------------------------------------ Start
-TeoNet.init({ sb, gruppe: 'superadmin', appName: CFG.APP_NAME, logo: '🛡️', main, registrierung: false, nachAnmeldung: () => start() });
+TeoNet.init({ sb, gruppe: 'superadmin', appName: CFG.APP_NAME, logo: '🛡️', logoBild: 'icons/icon.svg', main, registrierung: false, nachAnmeldung: () => start() });
 
 async function start() {
   const { data: { session } } = await sb.auth.getSession();
@@ -389,7 +389,7 @@ async function start() {
   if (!st.mitglied || st.mitglied.status !== 'aktiv' || !st.mitglied.rollen.includes('superadmin')) {
     S.me = null;
     $('#kopf').hidden = true; $('#nav').hidden = true;
-    main().innerHTML = `<div class="anmelde karte"><h1>🛡️ Kein Zugriff</h1>
+    main().innerHTML = `<div class="anmelde karte"><h1>${TeoNet.logoHtml()} Kein Zugriff</h1>
       <p>Das Konto <b>${esc(kontoName(st.konto))}</b> ist kein Superadmin. Neuregistrierungen sind hier nicht möglich.</p>
       <p><button id="aus">Abmelden</button></p></div>`;
     $('#aus').onclick = () => TeoNet.abmelden();

@@ -10,7 +10,8 @@
 body { margin: 0; min-height: 100vh; }
 header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: .75rem;
   background: var(--rot); color: #fff; padding: .6rem 1rem; padding-top: max(.6rem, env(safe-area-inset-top)); }
-header .titel { font-weight: 700; flex: 1; }
+header .titel { font-weight: 700; flex: 1; display: flex; align-items: center; gap: .5rem; }
+header .kopf-logo { width: 28px; height: 28px; border-radius: 7px; box-shadow: 0 0 0 2px rgba(255,255,255,.9); }
 header .wer { font-size: .85rem; opacity: .9; }
 .icon-btn { background: none; border: 0; color: inherit; font-size: 1.4rem; cursor: pointer; padding: 0 .25rem; }
 nav { position: fixed; z-index: 30; top: 0; left: 0; bottom: 0; width: 260px; background: var(--karte);

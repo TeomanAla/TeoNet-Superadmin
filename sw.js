@@ -1,7 +1,8 @@
 // Service Worker: App-Dateien zwischenspeichern, Daten immer live von Supabase holen.
-const CACHE = 'teonet-sa-v2';
+const CACHE = 'teonet-sa-v3';
 const DATEIEN = ['./', 'index.html', 'styles.css', 'config.js', 'app.js', 'teonet.js',
-  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'changelog.html'];
+  'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/icon-maskable-192.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.ico', 'changelog.html'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(DATEIEN)).then(() => self.skipWaiting()));
