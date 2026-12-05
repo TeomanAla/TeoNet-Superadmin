@@ -2,7 +2,7 @@
 'use strict';
 
 // Versionsnummer 0.X.Y – neue Funktion: X + 1 (Y auf 0); Fehlerkorrektur oder Anpassung: Y + 1
-const VERSION = '0.2.3';
+const VERSION = '0.2.4';
 
 const CFG = window.TEONET_CONFIG;
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
@@ -13,6 +13,12 @@ const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Strich-Symbole (lucide, 24er-Raster) statt Emojis, wie in der Karate-App; .ico in styles.css verfeinert Größe und Farbe
+const ICONS = {
+  x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  sanduhr: '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
+};
+const ico = (n) => `<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-.2em" aria-hidden="true">${ICONS[n] || ''}</svg>`;
 const main = () => $('#main');
 function toast(text, ms = 2800) {
   const t = $('#toast'); t.textContent = text; t.classList.add('zeigen');
@@ -29,7 +35,7 @@ function zeigeModal(titel, inhalt, binden) {
     const hg = document.createElement('div');
     hg.className = 'modal-hg';
     hg.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(titel)}">
-      <div class="modal-kopf"><h2>${esc(titel)}</h2><button class="icon-btn" data-zu aria-label="Schließen">✕</button></div>
+      <div class="modal-kopf"><h2>${esc(titel)}</h2><button class="icon-btn" data-zu aria-label="Schließen">${ico('x')}</button></div>
       <div class="modal-inhalt">${inhalt}</div></div>`;
     document.body.appendChild(hg);
     const zu = (wert) => { hg.remove(); fertig(wert); };
@@ -117,7 +123,7 @@ async function seiteStart() {
   await laden();
   const anfragen = S.mitglied.filter((m) => m.status === 'beantragt');
   const gesperrt = S.konten.filter((k) => !k.aktiv);
-  main().innerHTML = `<h1>Hallo ${esc(kontoName(S.me))}!</h1>
+  main().innerHTML = `<h1>Übersicht</h1>
     <div class="kacheln">
       <div class="kachel"><div class="zahl">${S.konten.length}</div><div class="klein">TeoNet-Konten</div></div>
       <div class="kachel"><div class="zahl">${gesperrt.length}</div><div class="klein">gesperrt</div></div>
@@ -151,7 +157,7 @@ async function seiteKonten() {
     ${liste.map((k) => `<tr data-id="${k.id}" class="${k.aktiv ? '' : 'inaktiv'}">
       <td><b>${esc(k.benutzername || '–')}</b>${k.id === S.me.id ? ' <span class="klein">(du)</span>' : ''}${k.passwort_aendern ? ' <span class="chip vielleicht" title="muss beim nächsten Anmelden ein neues Passwort wählen">PW 000000</span>' : ''}</td>
       <td class="klein">${esc(k.email || '–')}</td>
-      <td>${S.mitglied.filter((m) => m.konto_id === k.id).map((m) => `<span class="chip ${m.status === 'beantragt' ? 'vielleicht' : ''}">${esc(gruppeVon(m.gruppe_id)?.name || m.gruppe_id)}${m.status === 'beantragt' ? ' ⏳' : ''}</span>`).join(' ') || '<span class="klein">keine</span>'}</td>
+      <td>${S.mitglied.filter((m) => m.konto_id === k.id).map((m) => `<span class="chip ${m.status === 'beantragt' ? 'vielleicht' : ''}">${esc(gruppeVon(m.gruppe_id)?.name || m.gruppe_id)}${m.status === 'beantragt' ? ' ' + ico('sanduhr') : ''}</span>`).join(' ') || '<span class="klein">keine</span>'}</td>
       <td><input type="checkbox" data-aktiv ${k.aktiv ? 'checked' : ''} aria-label="aktiv" ${k.id === S.me.id ? 'disabled' : ''}></td>
       <td style="white-space:nowrap"><button class="zweit klein-btn" data-bearb>Name/E-Mail</button> <button class="zweit klein-btn" data-reset>Passwort zurücksetzen</button></td></tr>`).join('')}
     </tbody></table></div>`;
@@ -205,11 +211,11 @@ async function seiteZugriffe() {
   await laden();
   main().innerHTML = `<h1>Zugriffe</h1>
     <p class="klein">Häkchen = Zugang zur App. Neuer Zugang bekommt die Standardrolle der App (unter „Apps“ einstellbar); einzelne Rollen vergibst du unter „Rollen je App“.
-      ⏳ = Zugang beantragt: Häkchen setzen gibt frei. Häkchen entfernen nimmt den Zugang weg (in der Karate-App bleibt das Profil fürs Archiv erhalten, ist aber inaktiv).</p>
+      ${ico('sanduhr')} = Zugang beantragt: Häkchen setzen gibt frei. Häkchen entfernen nimmt den Zugang weg (in der Karate-App bleibt das Profil fürs Archiv erhalten, ist aber inaktiv).</p>
     <div class="tabelle-scroll"><table><thead><tr><th>Benutzer:in</th>${S.gruppen.map((g) => `<th style="text-align:center">${esc(g.name)}</th>`).join('')}</tr></thead><tbody>
     ${S.konten.map((k) => `<tr class="${k.aktiv ? '' : 'inaktiv'}"><td>${esc(kontoName(k))}</td>
       ${S.gruppen.map((g) => { const m = mitglied(k.id, g.id); return `<td style="text-align:center">
-        <input type="checkbox" data-k="${k.id}" data-g="${esc(g.id)}" ${m && m.status === 'aktiv' ? 'checked' : ''} aria-label="${esc(g.name)}">${m && m.status === 'beantragt' ? ' ⏳' : ''}</td>`; }).join('')}</tr>`).join('')}
+        <input type="checkbox" data-k="${k.id}" data-g="${esc(g.id)}" ${m && m.status === 'aktiv' ? 'checked' : ''} aria-label="${esc(g.name)}">${m && m.status === 'beantragt' ? ' ' + ico('sanduhr') : ''}</td>`; }).join('')}</tr>`).join('')}
     </tbody></table></div>`;
   $$('input[data-k]').forEach((cb) => cb.onchange = async () => {
     const kid = cb.dataset.k, gid = cb.dataset.g, g = gruppeVon(gid), m = mitglied(kid, gid), name = kontoName(kontoVon(kid));
@@ -271,7 +277,7 @@ const ID_MUSTER = /^[a-z][a-z0-9_-]{1,29}$/;
 const rolleZeile = (r = { id: '', name: '' }) => `<div class="rolle-zeile">
   <input data-rid value="${esc(r.id)}" placeholder="kennung, z. B. leser" pattern="[a-z][a-z0-9_-]{1,29}" aria-label="Kennung der Rolle" ${r.id ? 'readonly' : ''}>
   <input data-rname value="${esc(r.name)}" placeholder="Anzeigename, z. B. Leser:in" aria-label="Name der Rolle">
-  <button type="button" class="zweit klein-btn" data-rweg aria-label="Rolle entfernen">✕</button></div>`;
+  <button type="button" class="zweit klein-btn" data-rweg aria-label="Rolle entfernen">${ico('x')}</button></div>`;
 
 function appFormular(g, neu) {
   const istSa = g.id === 'superadmin';
