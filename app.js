@@ -2,7 +2,7 @@
 'use strict';
 
 // Versionsnummer 0.X.Y – neue Funktion: X + 1 (Y auf 0); Fehlerkorrektur oder Anpassung: Y + 1
-const VERSION = '0.2.1';
+const VERSION = '0.2.2';
 
 const CFG = window.TEONET_CONFIG;
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
@@ -71,10 +71,11 @@ const SEITEN = [
   { id: 'konto', titel: 'TeoNet-Konto', gruppe: 'Konto', render: () => TeoNet.kontoSeite() },
 ];
 
+// eingeklappte Menügruppen (im Browser gemerkt)
+function navZu() { try { return JSON.parse(localStorage.getItem('navZu') || '[]'); } catch { return []; } }
 function zeichneNav(aktiv) {
   const nav = $('#nav');
-  let zu = [];
-  try { zu = JSON.parse(localStorage.getItem('navZu') || '[]'); } catch (e) { zu = []; }
+  const zu = navZu();
   let html = '', gruppe = '';
   SEITEN.forEach((s) => {
     if (s.gruppe !== gruppe) {
@@ -96,9 +97,8 @@ function zeichneNav(aktiv) {
     const offen = b.getAttribute('aria-expanded') !== 'true';
     b.setAttribute('aria-expanded', String(offen));
     b.nextElementSibling.hidden = !offen;
-    let liste = [];
-    try { liste = JSON.parse(localStorage.getItem('navZu') || '[]'); } catch (e) { liste = []; }
-    liste = liste.filter((x) => x !== b.dataset.gruppe); if (!offen) liste.push(b.dataset.gruppe);
+    const liste = navZu().filter((x) => x !== b.dataset.gruppe);
+    if (!offen) liste.push(b.dataset.gruppe);
     try { localStorage.setItem('navZu', JSON.stringify(liste)); } catch (e) { /* egal */ }
   });
   $$('a', nav).forEach((a) => a.addEventListener('click', () => nav.classList.remove('offen')));
@@ -274,7 +274,7 @@ const rolleZeile = (r = { id: '', name: '' }) => `<div class="rolle-zeile">
   <button type="button" class="zweit klein-btn" data-rweg aria-label="Rolle entfernen">✕</button></div>`;
 
 function appFormular(g, neu) {
-  const sa = g.id === 'superadmin';
+  const istSa = g.id === 'superadmin';
   return `<div class="karte"><form data-g="${esc(g.id || '')}" ${neu ? 'data-neu="1"' : ''}>
     <h3 style="margin-top:0">${neu ? 'Neue App' : `${esc(g.name)} <span class="klein">(${esc(g.id)})</span>`}</h3>
     ${neu ? `<label>Kennung *</label><input name="id" required pattern="[a-z][a-z0-9_-]{1,29}" placeholder="z. B. kochbuch">
@@ -287,8 +287,8 @@ function appFormular(g, neu) {
       <div><label>Reihenfolge</label><input name="sortierung" type="number" value="${g.sortierung ?? 50}"></div>
     </div>
     <p class="klein">Der Absender muss in Brevo bestätigt sein (bzw. zur dort bestätigten Domain gehören). Leer = Standard-Absender aus den Supabase-Secrets.
-      ${sa ? 'Der Absender der Superadmin-App gilt für die E-Mails an Superadmins.' : 'Die Adresse wird auch für die Links in den E-Mails verwendet.'}</p>
-    ${sa ? '<p class="klein">Für die Superadmin-App gibt es keine Registrierung und keine Standardrolle.</p>' : `
+      ${istSa ? 'Der Absender der Superadmin-App gilt für die E-Mails an Superadmins.' : 'Die Adresse wird auch für die Links in den E-Mails verwendet.'}</p>
+    ${istSa ? '<p class="klein">Für die Superadmin-App gibt es keine Registrierung und keine Standardrolle.</p>' : `
     <label>Rollen</label>
     <div data-rollen>${(g.rollen || []).map((r) => rolleZeile(r)).join('')}</div>
     <p><button type="button" class="zweit klein-btn" data-rplus>+ Rolle</button></p>
@@ -298,7 +298,7 @@ function appFormular(g, neu) {
     </div>
     <label class="check" style="margin-top:.5rem"><input type="checkbox" name="offen" ${g.registrierung_offen !== false ? 'checked' : ''}>Neuregistrierung möglich</label>`}
     <p><button type="submit">${neu ? 'App anlegen' : 'Speichern'}</button>
-      ${!neu && !sa ? '<button type="button" class="zweit" data-loe>App löschen</button>' : ''}</p></form></div>`;
+      ${!neu && !istSa ? '<button type="button" class="zweit" data-loe>App löschen</button>' : ''}</p></form></div>`;
 }
 
 async function seiteApps() {
@@ -355,10 +355,10 @@ async function seiteApps() {
         const ids = rollen.map((r) => r.id);
         if (!neu) {
           const weg = (gruppeVon(gid).rollen || []).map((r) => r.id).filter((r) => !ids.includes(r));
-          const betroffen = S.mitglied.filter((m) => m.gruppe_id === gid && m.rollen.some((r) => weg.includes(r))).length;
-          if (weg.length && betroffen && !confirm(`Die Rolle(n) ${weg.join(', ')} haben ${betroffen} Person(en). Sie verlieren diese Rolle. Fortfahren?`)) return;
-          if (weg.length && betroffen) {
-            for (const m of S.mitglied.filter((x) => x.gruppe_id === gid && x.rollen.some((r) => weg.includes(r)))) {
+          const betroffen = S.mitglied.filter((m) => m.gruppe_id === gid && m.rollen.some((r) => weg.includes(r)));
+          if (betroffen.length) {
+            if (!confirm(`Die Rolle(n) ${weg.join(', ')} haben ${betroffen.length} Person(en). Sie verlieren diese Rolle. Fortfahren?`)) return;
+            for (const m of betroffen) {
               await q(sb.from('mitgliedschaften').update({ rollen: m.rollen.filter((r) => !weg.includes(r)) }).eq('konto_id', m.konto_id).eq('gruppe_id', gid));
             }
           }
