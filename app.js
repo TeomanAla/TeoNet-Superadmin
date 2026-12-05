@@ -2,7 +2,7 @@
 'use strict';
 
 // Versionsnummer 0.X.Y – neue Funktion: X + 1 (Y auf 0); Fehlerkorrektur oder Anpassung: Y + 1
-const VERSION = '0.2.4';
+const VERSION = '0.3.0';
 
 const CFG = window.TEONET_CONFIG;
 const sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, {
@@ -159,7 +159,7 @@ async function seiteKonten() {
       <td class="klein">${esc(k.email || '–')}</td>
       <td>${S.mitglied.filter((m) => m.konto_id === k.id).map((m) => `<span class="chip ${m.status === 'beantragt' ? 'vielleicht' : ''}">${esc(gruppeVon(m.gruppe_id)?.name || m.gruppe_id)}${m.status === 'beantragt' ? ' ' + ico('sanduhr') : ''}</span>`).join(' ') || '<span class="klein">keine</span>'}</td>
       <td><input type="checkbox" data-aktiv ${k.aktiv ? 'checked' : ''} aria-label="aktiv" ${k.id === S.me.id ? 'disabled' : ''}></td>
-      <td style="white-space:nowrap"><button class="zweit klein-btn" data-bearb>Name/E-Mail</button> <button class="zweit klein-btn" data-reset>Passwort zurücksetzen</button></td></tr>`).join('')}
+      <td style="white-space:nowrap"><button class="zweit klein-btn" data-apps>Apps</button> <button class="zweit klein-btn" data-bearb>Name/E-Mail</button> <button class="zweit klein-btn" data-reset>Passwort zurücksetzen</button></td></tr>`).join('')}
     </tbody></table></div>`;
   const such$ = $('#such');
   such$.oninput = () => { S.suche = such$.value; clearTimeout(such$.t); such$.t = setTimeout(async () => { await seiteKonten(); const f = $('#such'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }, 300); };
@@ -168,14 +168,20 @@ async function seiteKonten() {
       <h3 style="margin-top:0">Neues TeoNet-Konto</h3>
       <div class="raster"><div><label for="nName">Benutzername</label><input id="nName" maxlength="30"></div>
         <div><label for="nMail">E-Mail-Adresse</label><input id="nMail" type="email"></div></div>
-      <p class="klein">Mindestens eins von beiden. Das Konto bekommt das Passwort <b>000000</b> und muss beim ersten Anmelden ein eigenes wählen. Zugriff auf Apps vergibst du danach unter „Zugriffe“.</p>
+      <p class="klein">Mindestens eins von beiden. Das Konto bekommt das Passwort <b>000000</b> und muss beim ersten Anmelden ein eigenes wählen.</p>
+      <label>Gleich freischalten für</label><div>${appHaken(null)}</div>
+      <p class="klein">Die Person bekommt in jeder angehakten App die Standardrolle. Die Angaben für die App (z. B. Name in der Einteilung) ergänzt sie später im Profil.</p>
       <p><button type="submit">Anlegen</button> <button type="button" class="zweit" id="nAbbr">Abbrechen</button></p></form></div>`;
     $('#nAbbr').onclick = () => { $('#neuForm').innerHTML = ''; };
     $('#fNeu').onsubmit = async (e) => {
       e.preventDefault();
       try {
-        await sa('sa_anlegen', { benutzername: $('#nName').value.trim(), email: $('#nMail').value.trim() });
-        toast('Konto angelegt – Passwort 000000'); seiteKonten();
+        const erg = await sa('sa_anlegen', { benutzername: $('#nName').value.trim(), email: $('#nMail').value.trim() });
+        const apps = $$('#fNeu input[name=app]').filter((x) => x.checked).map((x) => x.value);
+        const fehlt = [];
+        for (const gid of apps) { try { await zugangSetzen(erg.konto_id, gid, true); } catch (err) { console.error(err); fehlt.push(gruppeVon(gid)?.name || gid); } }
+        toast(`Konto angelegt – Passwort 000000${apps.length - fehlt.length ? ` · freigeschaltet für ${apps.length - fehlt.length} App(s)` : ''}${fehlt.length ? ` · nicht freigeschaltet: ${fehlt.join(', ')}` : ''}`, fehlt.length ? 7000 : 4000);
+        seiteKonten();
       } catch (err) { fehler(err); }
     };
   };
@@ -192,6 +198,23 @@ async function seiteKonten() {
       try { await sa('sa_passwort', { konto_id: id }); toast(`Passwort von ${kontoName(k)} ist jetzt 000000`); seiteKonten(); }
       catch (err) { fehler(err); }
     };
+    $('[data-apps]', tr).onclick = () => zeigeModal(`Apps für „${kontoName(k)}“`, `<form id="fApps">
+        <div>${appHaken(id)}</div>
+        <p class="klein">Häkchen = Zugang zur App (neu mit der Standardrolle). ${ico('sanduhr')} = Zugang beantragt: Häkchen setzen gibt frei. Häkchen entfernen nimmt den Zugang weg. Einzelne Rollen vergibst du unter „Rollen je App“.</p>
+        <p><button type="submit">Speichern</button></p></form>`, (el, zu) => {
+      $('#fApps', el).onsubmit = async (e) => {
+        e.preventDefault();
+        const an = $$('input[name=app]', el).filter((x) => x.checked).map((x) => x.value);
+        const neu = an.filter((gid) => mitglied(id, gid)?.status !== 'aktiv');
+        const weg = S.mitglied.filter((m) => m.konto_id === id && m.status === 'aktiv' && !an.includes(m.gruppe_id)).map((m) => m.gruppe_id);
+        if (weg.length && !confirm(`${kontoName(k)} den Zugang zu ${weg.map((g) => '„' + (gruppeVon(g)?.name || g) + '“').join(', ')} wegnehmen?`)) return;
+        try {
+          for (const gid of neu) await zugangSetzen(id, gid, true);
+          for (const gid of weg) await zugangSetzen(id, gid, false);
+          zu(); toast(neu.length || weg.length ? 'Zugänge gespeichert' : 'Keine Änderung'); seiteKonten();
+        } catch (err) { fehler(err); seiteKonten(); }
+      };
+    });
     $('[data-bearb]', tr).onclick = () => zeigeModal(`Konto „${kontoName(k)}“ bearbeiten`, `<form id="fBearb">
         <label for="bName">Benutzername</label><input id="bName" maxlength="30" value="${esc(k.benutzername || '')}">
         <label for="bMail">E-Mail-Adresse</label><input id="bMail" type="email" value="${esc(k.email || '')}">
@@ -206,6 +229,22 @@ async function seiteKonten() {
   });
 }
 
+// Zugang eines Kontos zu einer App vergeben (Standardrolle) oder entfernen; gibt einen Text für die Meldung zurück
+async function zugangSetzen(kid, gid, an) {
+  const g = gruppeVon(gid), m = mitglied(kid, gid);
+  const std = gid === 'superadmin' ? ['superadmin'] : (g.standardrollen || []);
+  if (an) {
+    if (m) await q(sb.from('mitgliedschaften').update({ status: 'aktiv', rollen: m.rollen?.length ? m.rollen : std }).eq('konto_id', kid).eq('gruppe_id', gid));
+    else await q(sb.from('mitgliedschaften').insert({ konto_id: kid, gruppe_id: gid, rollen: std, status: 'aktiv' }));
+    return `${g.name}${std.length ? ' (' + std.map((r) => rollenName(g, r)).join(', ') + ')' : ' – noch ohne Rolle'}`;
+  }
+  await q(sb.from('mitgliedschaften').delete().eq('konto_id', kid).eq('gruppe_id', gid));
+  return g.name;
+}
+// Häkchen je App (für „Neues Konto“ und „Apps“ eines Kontos)
+const appHaken = (kid) => S.gruppen.map((g) => { const m = kid ? mitglied(kid, g.id) : null; return `<label class="check"><input type="checkbox" name="app" value="${esc(g.id)}"
+  ${m && m.status === 'aktiv' ? 'checked' : ''}>${esc(g.name)}${m && m.status === 'beantragt' ? ' ' + ico('sanduhr') : ''}</label>`; }).join('');
+
 // ------------------------------------------------------------------ Zugriffe (Matrix)
 async function seiteZugriffe() {
   await laden();
@@ -218,16 +257,13 @@ async function seiteZugriffe() {
         <input type="checkbox" data-k="${k.id}" data-g="${esc(g.id)}" ${m && m.status === 'aktiv' ? 'checked' : ''} aria-label="${esc(g.name)}">${m && m.status === 'beantragt' ? ' ' + ico('sanduhr') : ''}</td>`; }).join('')}</tr>`).join('')}
     </tbody></table></div>`;
   $$('input[data-k]').forEach((cb) => cb.onchange = async () => {
-    const kid = cb.dataset.k, gid = cb.dataset.g, g = gruppeVon(gid), m = mitglied(kid, gid), name = kontoName(kontoVon(kid));
-    const std = gid === 'superadmin' ? ['superadmin'] : g.standardrollen;
+    const kid = cb.dataset.k, gid = cb.dataset.g, g = gruppeVon(gid), name = kontoName(kontoVon(kid));
     try {
       if (cb.checked) {
-        if (m) await q(sb.from('mitgliedschaften').update({ status: 'aktiv', rollen: m.rollen?.length ? m.rollen : std }).eq('konto_id', kid).eq('gruppe_id', gid));
-        else await q(sb.from('mitgliedschaften').insert({ konto_id: kid, gruppe_id: gid, rollen: std, status: 'aktiv' }));
-        toast(`${name} hat jetzt Zugang zu ${g.name}${std.length ? ' (' + std.map((r) => rollenName(g, r)).join(', ') + ')' : ' – noch ohne Rolle'}`, 4000);
+        toast(`${name} hat jetzt Zugang zu ${await zugangSetzen(kid, gid, true)}`, 4000);
       } else {
         if (!confirm(`${name} den Zugang zu „${g.name}“ wegnehmen?`)) { cb.checked = true; return; }
-        await q(sb.from('mitgliedschaften').delete().eq('konto_id', kid).eq('gruppe_id', gid));
+        await zugangSetzen(kid, gid, false);
         toast(`Zugang zu ${g.name} entfernt`);
       }
       await seiteZugriffe();
@@ -302,7 +338,10 @@ function appFormular(g, neu) {
       <div><label>Standardrolle(n) für neue Konten</label><div data-std>${(g.rollen || []).map((r) => `<label class="check"><input type="checkbox" name="std" value="${esc(r.id)}" ${(g.standardrollen || []).includes(r.id) ? 'checked' : ''}>${esc(r.name)}</label>`).join('')}</div></div>
       <div><label>Bekommt Zugangsanfragen</label><select name="admin_rolle">${(g.rollen || []).map((r) => `<option value="${esc(r.id)}" ${(g.admin_rolle || 'admin') === r.id ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}</select></div>
     </div>
-    <label class="check" style="margin-top:.5rem"><input type="checkbox" name="offen" ${g.registrierung_offen !== false ? 'checked' : ''}>Neuregistrierung möglich</label>`}
+    <label class="check" style="margin-top:.5rem"><input type="checkbox" name="offen" ${g.registrierung_offen !== false ? 'checked' : ''}>Neuregistrierung möglich</label>
+    <div><label class="check"><input type="checkbox" name="gen_neu" ${g.genehmigung_neu ? 'checked' : ''}>Neue TeoNet-Konten müssen freigeschaltet werden</label></div>
+    <div><label class="check"><input type="checkbox" name="gen_best" ${g.genehmigung_bestehend !== false ? 'checked' : ''}>Bestehende TeoNet-Konten müssen freigeschaltet werden</label></div>
+    <p class="klein">Freischalten = die Person erscheint als Anfrage ohne Rolle, bis jemand eine Rolle vergibt. Sonst gibt es sofort die Standardrolle. Die Admins der App können das auch in der App selbst einstellen.</p>`}
     <p><button type="submit">${neu ? 'App anlegen' : 'Speichern'}</button>
       ${!neu && !istSa ? '<button type="button" class="zweit" data-loe>App löschen</button>' : ''}</p></form></div>`;
 }
@@ -370,7 +409,8 @@ async function seiteApps() {
           }
         }
         Object.assign(daten, { rollen, standardrollen: $$('input[name=std]', f).filter((x) => x.checked).map((x) => x.value).filter((r) => ids.includes(r)),
-          admin_rolle: ids.includes(feld('admin_rolle').value) ? feld('admin_rolle').value : ids[0], registrierung_offen: feld('offen').checked });
+          admin_rolle: ids.includes(feld('admin_rolle').value) ? feld('admin_rolle').value : ids[0], registrierung_offen: feld('offen').checked,
+          genehmigung_neu: feld('gen_neu').checked, genehmigung_bestehend: feld('gen_best').checked });
       }
       try {
         if (neu) { await q(sb.from('gruppen').insert({ id: gid, ...daten })); toast('App angelegt'); }
